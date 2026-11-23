@@ -139,7 +139,7 @@ B.auth.onChange(async function (u) {
       return;
     }
     buildNav(); route();
-    if (window.NL_ANSYS_PLAN) ansysMenu();
+    courseMenu();
   } catch (e) { view.innerHTML = '<div class="err-box">' + esc(friendly(e)) + "</div>"; }
 });
 function showWho(p) {
@@ -1138,16 +1138,16 @@ function checklistHtml(M, s) {
 
 /* ---------- courses ---------- */
 async function coursesView() {
-  var courses = await data.courses(), have = {}, admin = ME.role === "admin";
+  var courses = await allottedCourses(), have = {}, admin = ME.role === "admin";
   courses.forEach(function (c) { have[c.id] = c; });
   var syl = window.NL_SYLLABUS || [];
   var missing = syl.filter(function (s) { return !have[s.id]; });
-  var html = '<div class="page-head"><div><h1>' + (admin || ME.role === "trainer" ? "Course content" : "Courses") + '</h1><p>' + (admin || ME.role === "trainer" ? "Each course has a lesson and an assignment for every day. Add your Google Drive video links here." : "Every course with all its days, from Day 1 to the last day.") + '</p></div></div>' +
+  var html = '<div class="page-head"><div><h1>' + (admin || ME.role === "trainer" ? "Course content" : "Courses") + '</h1><p>' + (admin || ME.role === "trainer" ? "Each course has a lesson and an assignment for every day. Add your Google Drive video links here." : "Your courses, with all days from Day 1 to the last day.") + '</p></div></div>' +
     (admin && missing.length ? '<div class="card next" style="margin-bottom:14px"><div><h3>Load syllabus for ' + missing.map(function (s) { return esc(s.title.replace(" Professional", "").replace(" Workbench", "")); }).join(", ") + '</h3><p class="small muted" style="margin-top:4px">Creates the course with every day from your website syllabus. Existing courses are not touched.</p></div><button class="btn" type="button" id="seed">Load syllabus</button></div>' : "") +
     (courses.length ? '<div class="cards">' + courses.map(function (c) {
       return '<a class="card course-card" href="#/c/' + esc(c.id) + '"><span class="code" style="align-self:flex-start">' + esc(c.code) + "</span><div><h3>" + esc(c.title) + '</h3><p class="small muted" style="margin-top:4px">' + esc(c.summary || "") + "</p></div>" +
         '<div class="kv"><span>Days</span><span>' + esc(c.days) + '</span></div><div class="kv"><span>Live hours</span><span>' + esc(c.hours) + "</span></div></a>";
-    }).join("") + "</div>" : '<div class="empty">No courses yet.' + (admin ? " Use Load syllabus above." : " Ask the admin to load the syllabus.") + "</div>");
+    }).join("") + "</div>" : '<div class="empty">' + (admin ? "No courses yet. Use Load syllabus above." : "No course has been allotted to you yet. The admin adds you to a batch.") + "</div>");
   render(html, function () {
     var s = $("#seed"); if (!s) return;
     s.onclick = async function () {
@@ -1213,6 +1213,7 @@ function bindRes(cid, list) {
 async function courseOutline(cid) {
   var r = await Promise.all([DB.get("courses/" + cid), data.lessons(cid)]);
   var c = r[0]; if (!c) throw new Error("Course not found.");
+  if (ME.role !== "admin" && !(await allottedCourses()).some(function (x) { return x.id === cid; })) throw new Error("This course has not been allotted to you. Ask the admin.");
   var lessons = r[1].length ? r[1] : Array.from({ length: c.days || 0 }, function (_, i) { return { day: i + 1, title: "Day " + (i + 1) }; });
   return '<p><a class="btn line sm" href="#/courses">← Courses</a></p><div class="page-head" style="margin-top:14px"><div><p class="mono">' + esc(c.code) + " · " + esc(c.days) + " days · " + esc(c.hours) + " hrs</p><h1>" + esc(c.title) + "</h1><p>" + esc(c.summary || "") + "</p></div></div>" +
     (c.learn && c.learn.length ? '<div class="card" style="margin-bottom:18px"><h3>What you will learn</h3><ul style="margin:10px 0 0 18px">' + c.learn.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>" : "") +
@@ -1224,6 +1225,7 @@ async function courseOutline(cid) {
 async function courseEditor(cid) {
   var r = await Promise.all([DB.get("courses/" + cid), data.lessons(cid), data.assignments(cid), DB.list("courses/" + cid + "/resources").catch(function () { return []; })]);
   var c = r[0]; if (!c) throw new Error("Course not found.");
+  if (ME.role !== "admin" && !(await allottedCourses()).some(function (x) { return x.id === cid; })) throw new Error("This course has not been allotted to you. Ask the admin.");
   var resList = r[3].sort(byOrder);
   var amap = {}; r[2].forEach(function (a) { amap[a.day] = a; });
   var admin = ME.role === "admin";
@@ -1349,22 +1351,52 @@ function aDaySeed(n) {
   var notes = d.mod + " module\nLecture plan (2 hours)\n" + d.topics.map(function (x) { return "- " + x[0] + ": " + x[1]; }).join("\n") + "\n\nToday's tasks\n" + d.tasks.map(function (x) { return "- " + A_TAG[x.t] + ": " + x.label; }).join("\n");
   return { title: d.title, notes: notes, atitle: title, ainst: ins };
 }
-async function ansysMenu() {
-  if (!AP || !ME) return;
-  var bs = []; try { bs = await data.myBatches(); } catch (e) {}
-  var ab = bs.filter(function (b) { return b.courseId === "ansys"; }).sort(function (a, b) { return (a.status === "completed") - (b.status === "completed"); })[0];
-  if (!ab && ME.role !== "admin") return;
-  ANS.bid = ab ? ab.id : null;
-  var stu = ME.role === "student" || ME.role === "admin", trn = ME.role !== "student", bid = ANS.bid, L = function (h, t) { return '<a href="' + h + '">' + esc(t) + "</a>"; };
-  var h = '<a class="dm-m" href="#/ansys">' + ico("cal") + "<span>ANSYS days</span></a><div class=\"dm\">";
+function myBatchFor(bs, cid) {
+  return bs.filter(function (b) { return b.courseId === cid; }).sort(function (a, b) { return (a.status === "completed") - (b.status === "completed"); })[0] || null;
+}
+/* Courses the admin has allotted: every course for admin, otherwise only the courses of the user's batches. */
+async function allottedCourses() {
+  var r = await Promise.all([data.courses(), ME.role === "admin" ? Promise.resolve([]) : data.myBatches().catch(function () { return []; })]);
+  if (ME.role === "admin") return r[0];
+  return r[0].filter(function (c) { return r[1].some(function (b) { return b.courseId === c.id; }); });
+}
+function ansysBlock(bid) {
+  var stu = ME.role === "student" || ME.role === "admin", trn = ME.role !== "student", L = function (h, t) { return '<a href="' + h + '">' + esc(t) + "</a>"; }, h = "";
   if (stu) h += '<p class="dm-h">ANSYS · Student</p>' + L("#/ansys", "Day-wise plan") + L("#/ansys/quizzes", "Quizzes") + L("#/ansys/project", "Final project") + (bid ? L("#/b/" + bid + "/res", "Course resources") + L("#/b/" + bid + "/rec", "Class recordings") + L("#/b/" + bid, "My submissions") : "");
   if (trn) h += '<p class="dm-h">ANSYS · Trainer</p>' + L("#/ansys", "Lesson plan") + L("#/ansys/keys", "Quiz answer keys") + L("#/ansys/rubric", "Marking and rubrics") + (bid ? L("#/b/" + bid + "/work", "Review submissions") + L("#/b/" + bid + "/classes", "Classes and attendance") : "") + L("#/c/ansys", "Course content");
   h += '<p class="dm-h">Days · tasks</p>' + AP.days.map(function (d) {
     return '<details class="dm-day" data-day="' + d.n + '"><summary><b>Day ' + d.n + "</b><span>" + esc(d.mod) + "</span></summary>" +
       '<a href="#/ansys/' + d.n + '" class="dm-open">' + esc(d.title) + "</a>" +
       d.tasks.map(function (t) { return '<a href="' + aTaskHref(t, d.n) + '"><i class="dm-t ' + t.t + '">' + (t.t === "asg" ? "ASG" : t.t === "quiz" ? "QUIZ" : "PROJ") + "</i>" + esc(t.label) + "</a>"; }).join("") + "</details>";
-  }).join("") + "</div>";
-  $("#side").insertAdjacentHTML("beforeend", h);
+  }).join("");
+  return h;
+}
+function genericBlock(c, bid, lessons) {
+  var stu = ME.role === "student", L = function (h, t) { return '<a href="' + h + '">' + esc(t) + "</a>"; }, h = "";
+  h += '<p class="dm-h">' + esc(c.code) + " · " + (stu ? "Student" : ME.role === "admin" ? "Admin" : "Trainer") + "</p>";
+  h += L("#/c/" + c.id, stu ? "Course outline" : "Course content");
+  if (bid) {
+    if (stu) h += L("#/b/" + bid, "My days and submissions") + L("#/b/" + bid + "/res", "Course resources") + L("#/b/" + bid + "/rec", "Class recordings");
+    else h += L("#/b/" + bid + "/classes", "Classes and checklist") + L("#/b/" + bid + "/attendance", "Attendance") + L("#/b/" + bid + "/recordings", "Recordings") + L("#/b/" + bid + "/work", "Review submissions");
+  }
+  var days = lessons.length ? lessons : Array.from({ length: c.days || 0 }, function (_, i) { return { day: i + 1, title: "Day " + (i + 1) }; });
+  h += '<p class="dm-h">Days</p><details class="dm-day"><summary><b>All ' + days.length + " days</b><span>" + esc(c.code) + "</span></summary>" +
+    days.map(function (l) { return '<a href="' + (stu && bid ? "#/b/" + bid + "/d/" + l.day : "#/c/" + c.id) + '"><i class="dm-t">D' + l.day + "</i>" + esc(l.title) + "</a>"; }).join("") + "</details>";
+  return h;
+}
+async function courseMenu() {
+  if (!ME) return;
+  var bs = []; try { bs = await data.myBatches(); } catch (e) {}
+  var mine = []; try { mine = await allottedCourses(); } catch (e) {}
+  if (!mine.length) return;
+  var lessons = await Promise.all(mine.map(function (c) { return c.id === "ansys" && AP ? Promise.resolve([]) : data.lessons(c.id).catch(function () { return []; }); }));
+  var out = "";
+  mine.forEach(function (c, i) {
+    var ab = myBatchFor(bs, c.id), bid = ab ? ab.id : null;
+    if (c.id === "ansys" && AP) { ANS.bid = bid; out += '<a class="dm-m" href="#/ansys">' + ico("cal") + "<span>ANSYS days</span></a>" + '<div class="dm">' + ansysBlock(bid) + "</div>"; }
+    else out += '<a class="dm-m" href="#/c/' + esc(c.id) + '">' + ico("cal") + "<span>" + esc(c.code) + " days</span></a>" + '<div class="dm">' + genericBlock(c, bid, lessons[i]) + "</div>";
+  });
+  $("#side").insertAdjacentHTML("beforeend", out);
   markNav(location.hash || "#/");
 }
 function markDm(h) {

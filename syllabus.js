@@ -287,5 +287,86 @@ window.NL_SYLLABUS = [
    }
   ],
   "submitHint": "project archive (.wbpz) + results screenshots"
+ },
+ {
+  "id": "spm",
+  "code": "SPM",
+  "title": "Advanced SolidWorks: SPM Design Engineering",
+  "hours": 40,
+  "days": 14,
+  "fee": 0,
+  "summary": "Special Purpose Machine design from concept to production drawings: power transmission, pneumatics, linear motion, frames, fixtures, calculations, GD&T and a complete machine project.",
+  "learn": [
+   "SPM fundamentals, machine architecture, concept layout and mechanism selection",
+   "Power transmission: shafts, bearings, gears, belts, couplings, motors and reducers",
+   "Pneumatic and hydraulic system design and cylinder sizing",
+   "Linear motion systems: profile rails, ball screws and actuator design",
+   "Welded machine frames with Weldments and Sheet Metal",
+   "Jigs, fixtures and workholding with 3-2-1 locating and clamping",
+   "Advanced assemblies, motion study, design tables and configurations",
+   "Engineering calculations, component selection, DFM/DFA, GD&T and tolerance stack-up",
+   "Production drawings, BOM and DXF / STEP / PDF export"
+  ],
+  "tools": "SolidWorks (Part, Assembly, Weldments, Sheet Metal, Drawings, Motion Study), Microsoft Excel and manufacturer catalogues (SMC, Festo, HIWIN, Bosch Rexroth, SKF).",
+  "capstone": "Complete automatic drilling SPM: concept layout, welded frame, drilling spindle and feed, fixture and clamping, motor, gearbox and linear motion selection, pneumatics, full SolidWorks assembly with clearance checks, calculation sheet, production drawings and BOM, followed by a final technical viva.",
+  "lessons": [
+   {
+    "day": 1,
+    "title": "SPM Design Fundamentals & Machine Architecture"
+   },
+   {
+    "day": 2,
+    "title": "Concept Design, Layout & Mechanism Selection"
+   },
+   {
+    "day": 3,
+    "title": "Power Transmission & Mechanical Components"
+   },
+   {
+    "day": 4,
+    "title": "Pneumatic & Hydraulic System Design"
+   },
+   {
+    "day": 5,
+    "title": "Linear Motion Systems & Actuator Design"
+   },
+   {
+    "day": 6,
+    "title": "Machine Frame & Structural Design"
+   },
+   {
+    "day": 7,
+    "title": "Jig, Fixture & Workholding Design"
+   },
+   {
+    "day": 8,
+    "title": "Advanced Assembly Design & Motion Study"
+   },
+   {
+    "day": 9,
+    "title": "Parametric Design & Design Automation"
+   },
+   {
+    "day": 10,
+    "title": "Engineering Calculations & Component Selection"
+   },
+   {
+    "day": 11,
+    "title": "Manufacturing Engineering, GD&T & Tolerance Stack-up"
+   },
+   {
+    "day": 12,
+    "title": "Production Drawings & Manufacturing Documentation"
+   },
+   {
+    "day": 13,
+    "title": "Complete SPM Machine Design Project"
+   },
+   {
+    "day": 14,
+    "title": "Final Project Review & Technical Assessment"
+   }
+  ],
+  "submitHint": "SolidWorks files (zipped) and PDF drawings"
  }
 ];

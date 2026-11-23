@@ -166,7 +166,7 @@ var IC = {
 };
 function ico(k) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[k] || "") + "</svg>"; }
 var NAV = {
-  student: [["#/", "dash", "Dashboard"], ["#/certs", "award", "Certificates"], ["#/profile", "user", "Profile"]],
+  student: [["#/", "dash", "Dashboard"], ["#/courses", "book", "Courses"], ["#/certs", "award", "Certificates"], ["#/profile", "user", "Profile"]],
   trainer: [["#/", "dash", "Dashboard"], ["#/courses", "book", "Course content"], ["#/profile", "user", "Profile"]],
   admin: [["#/", "dash", "Dashboard"], ["#/batches", "batch", "Batches"], ["#/courses", "book", "Courses"], ["#/people", "people", "People"], ["#/certs", "award", "Certificates"]]
 };
@@ -200,8 +200,8 @@ async function route() {
     else if (parts[0] === "ansys" && AP) fn = function () { return ansysRoute(parts); };
     else if (parts[0] === "certs") fn = r === "admin" ? adminCerts : studentCerts;
     else if (parts[0] === "profile") fn = profileView;
-    else if (parts[0] === "courses" && r !== "student") fn = coursesView;
-    else if (parts[0] === "c" && parts[1] && r !== "student") fn = function () { return courseEditor(parts[1]); };
+    else if (parts[0] === "courses") fn = coursesView;
+    else if (parts[0] === "c" && parts[1]) fn = function () { return r === "student" ? courseOutline(parts[1]) : courseEditor(parts[1]); };
     else if (parts[0] === "batches" && r === "admin") fn = adminBatches;
     else if (parts[0] === "people" && r === "admin") fn = function () { return adminPeople(parts[1] || "students"); };
     else fn = function () { view.innerHTML = '<div class="empty">Page not found. <a href="#/">Go to the start</a>.</div>'; };
@@ -320,7 +320,7 @@ function klassCard(ev, i, withJoin) {
   var who = ME.role === "student" ? (ev.b.trainerName || "NISHLAB mentor") : ev.b.name;
   var href = ME.role === "student" ? "#/b/" + ev.b.id + "/d/" + ev.s.day : "#/b/" + ev.b.id + "/classes";
   return '<div class="klass" style="--k:' + KCOL[i % KCOL.length] + '"><a href="' + esc(href) + '" style="text-decoration:none"><h4>' + esc(ev.c.code || "") + " · Day " + esc(ev.s.day) + '</h4><p class="small muted" style="margin-top:2px">' + esc(ev.s.topic || ev.c.title || "") + "</p></a>" +
-    '<div class="meta"><span>' + ico("user") + esc(who) + "</span><span>" + ico("clock") + durTxt(ev.mins) + "</span></div>" +
+    '<div class="meta"><span>' + ico("user") + esc(who) + "</span>" + (ME.role === "student" ? "" : "<span>" + ico("clock") + durTxt(ev.mins) + "</span>") + "</div>" +
     (withJoin && isUrl(meet) ? '<a class="btn sm" href="' + esc(meet) + '" target="_blank" rel="noopener">Join class</a>' : "") + "</div>";
 }
 function renderRail(D) {
@@ -331,7 +331,7 @@ function renderRail(D) {
     var nowPlaced = false, rows = [];
     todays.forEach(function (e, i) {
       if (!nowPlaced && now < e.start) { rows.push('<div class="now"><b>' + hm(now) + "</b><i></i></div>"); nowPlaced = true; }
-      rows.push('<div class="slot"><time>' + (e.known ? hm(e.start) : "Today") + "</time>" + klassCard(e, i, now < e.end && now > new Date(e.start.getTime() - 3600000)) + "</div>");
+      rows.push('<div class="slot"><time>' + (e.known && ME.role !== "student" ? hm(e.start) : "Today") + "</time>" + klassCard(e, i, now < e.end && now > new Date(e.start.getTime() - 3600000)) + "</div>");
     });
     if (!nowPlaced) rows.push('<div class="now"><b>' + hm(now) + "</b><i></i></div>");
     html += '<div class="sched">' + rows.join("") + "</div>";
@@ -480,7 +480,7 @@ async function studentHome() {
   var btns = "", text;
   if (nx) {
     var meet = nx.s.meetLink || nx.b.meetLink;
-    text = "Next class: <b>" + esc(nx.c.code || "") + " Day " + esc(nx.s.day) + "</b>" + (nx.s.topic ? " · " + esc(nx.s.topic) : "") + "<br>" + nx.start.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }) + (nx.known ? ", " + hm(nx.start) : "");
+    text = "Next class: <b>" + esc(nx.c.code || "") + " Day " + esc(nx.s.day) + "</b>" + (nx.s.topic ? " · " + esc(nx.s.topic) : "") + "<br>" + nx.start.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }) + (nx.known && ME.role !== "student" ? ", " + hm(nx.start) : "");
     if (isUrl(meet)) btns += '<a class="btn coral" href="' + esc(meet) + '" target="_blank" rel="noopener">Join live class</a>';
     btns += '<a class="btn line" href="#/b/' + esc(nx.b.id) + "/d/" + esc(nx.s.day) + '" style="color:#fff">Open Day ' + esc(nx.s.day) + "</a>";
   } else if (cur) {
@@ -784,7 +784,7 @@ function tabClasses(M) {
       var pres = s.present || [];
       return '<details class="edit"><summary><span class="n">DAY ' + String(s.day).padStart(2, "0") + '</span><span class="t">' + esc(s.topic || "") + '<br><span class="small muted">' + fmtDate(s.date) + "</span></span>" +
         ((s.date || "") > today() ? chip("Upcoming", "") : chip(pres.length + "/" + students.length + " present", pres.length ? "ok" : "warn")) + (s.recordingUrl ? chip("Recording", "") : "") + "</summary>" +
-        '<div class="body"><form data-ses="' + esc(s.id) + '"><p class="mono">Attendance</p>' +
+        '<div class="body"><form data-ses="' + esc(s.id) + '">' + checklistHtml(M, s) + '<p class="mono">Attendance</p>' +
         (students.length ? '<div class="att">' + students.map(function (st) {
           return '<label><input type="checkbox" value="' + esc(st.uid) + '"' + (pres.indexOf(st.uid) >= 0 ? " checked" : "") + "> <span>" + esc(st.name) + "</span></label>";
         }).join("") + '</div><p class="row" style="margin-bottom:14px"><button type="button" class="btn line sm" data-all>Mark all present</button><button type="button" class="btn line sm" data-none>Clear all</button></p>' : '<p class="muted small" style="margin:8px 0 14px">No students in this batch yet.</p>') +
@@ -797,16 +797,18 @@ function tabClasses(M) {
     };
     $$("form[data-ses]").forEach(function (f) {
       var sid = f.getAttribute("data-ses");
-      var all = f.querySelector("[data-all]"); if (all) all.onclick = function () { $$('input[type=checkbox]', f).forEach(function (x) { x.checked = true; }); };
-      var none = f.querySelector("[data-none]"); if (none) none.onclick = function () { $$('input[type=checkbox]', f).forEach(function (x) { x.checked = false; }); };
+      $$('input[data-chk]', f).forEach(function (x) { x.onchange = function () { var t = f.querySelector("[data-tcount]"), n = $$('input[data-chk]:checked', f).length; t.textContent = "(" + n + "/" + $$('input[data-chk]', f).length + ")"; }; });
+      var all = f.querySelector("[data-all]"); if (all) all.onclick = function () { $$('.att input[type=checkbox]', f).forEach(function (x) { x.checked = true; }); };
+      var none = f.querySelector("[data-none]"); if (none) none.onclick = function () { $$('.att input[type=checkbox]', f).forEach(function (x) { x.checked = false; }); };
       f.querySelector("[data-del]").onclick = async function () {
         if (this.dataset.confirm !== "1") { this.dataset.confirm = "1"; this.textContent = "Tap again to delete"; return; }
         try { await DB.del("batches/" + b.id + "/sessions/" + sid); toast("Class deleted."); route(); } catch (er) { fail(er); }
       };
       f.onsubmit = async function (e) {
         e.preventDefault();
-        var present = $$('input[type=checkbox]:checked', f).map(function (x) { return x.value; });
-        try { await DB.update("batches/" + b.id + "/sessions/" + sid, { present: present }); toast("Saved: " + present.length + " present."); route(); } catch (er) { fail(er); }
+        var present = $$('.att input[type=checkbox]:checked', f).map(function (x) { return x.value; });
+        var checks = $$('input[data-chk]:checked', f).map(function (x) { return x.getAttribute("data-chk"); });
+        try { await DB.update("batches/" + b.id + "/sessions/" + sid, { present: present, checks: checks }); toast("Saved: " + present.length + " present, " + checks.length + " checklist items ticked."); route(); } catch (er) { fail(er); }
       };
     });
   } };
@@ -1107,13 +1109,40 @@ async function adminBatches() {
   });
 }
 
+/* ---------- course plans + trainer lecture checklist ---------- */
+function planDay(cid, n) {
+  var P = window.NL_COURSE_PLANS && window.NL_COURSE_PLANS[cid]; if (!P) return null;
+  return P.days.filter(function (d) { return d.n === +n; })[0] || null;
+}
+/* Trainer-only. Items are ticked per class and saved on the class (session) record. */
+function checklistItems(cid, day) {
+  var pd = planDay(cid, day), items = [];
+  items.push(["Before class", [["b1", "Meeting link works and the room is open"], ["b2", "Previous day's assignments reviewed"], ["b3", "Slides and demo files for this day are ready"]]]);
+  if (pd) items.push(["Topics to cover", pd.topics.map(function (t, i) { return ["t" + i, t]; })]);
+  items.push(["During class", [["d1", "Recap and questions done"], ["d2", "Hands-on demo done on screen"], ["d3", "Students followed along and asked doubts"]]]);
+  items.push(["After class", [["a1", "Attendance saved"], ["a2", "Recording link added"], ["a3", pd ? "Take-home task shared: " + pd.task : "Today's assignment shared with students"], ["a4", "Marked ready for next class"]]]);
+  return { groups: items, plan: pd };
+}
+function checklistHtml(M, s) {
+  var cl = checklistItems(M.b.courseId, s.day), have = s.checks || [], total = 0, done = 0;
+  cl.groups.forEach(function (g) { g[1].forEach(function (it) { total++; if (have.indexOf(it[0]) >= 0) done++; }); });
+  return '<div class="tcheck" data-tcheck="' + esc(s.id) + '" style="margin:6px 0 16px;padding:14px;border:1px solid var(--line);border-radius:12px">' +
+    '<p class="mono">Trainer checklist <span class="small muted" data-tcount>(' + done + "/" + total + ')</span></p>' +
+    (cl.plan ? '<p class="small muted" style="margin:6px 0 10px">Only you and the admin see this. ' + esc(cl.plan.flow.map(function (f) { return f[0] + " " + f[1]; }).join(" · ")) + "</p>" : '<p class="small muted" style="margin:6px 0 10px">Only you and the admin see this.</p>') +
+    cl.groups.map(function (g) {
+      return '<p class="small" style="margin:10px 0 4px"><b>' + esc(g[0]) + "</b></p>" + g[1].map(function (it) {
+        return '<label class="row small" style="align-items:flex-start;gap:8px;margin:3px 0"><input type="checkbox" data-chk="' + esc(it[0]) + '"' + (have.indexOf(it[0]) >= 0 ? " checked" : "") + '> <span>' + esc(it[1]) + "</span></label>";
+      }).join("");
+    }).join("") + "</div>";
+}
+
 /* ---------- courses ---------- */
 async function coursesView() {
   var courses = await data.courses(), have = {}, admin = ME.role === "admin";
   courses.forEach(function (c) { have[c.id] = c; });
   var syl = window.NL_SYLLABUS || [];
   var missing = syl.filter(function (s) { return !have[s.id]; });
-  var html = '<div class="page-head"><div><h1>Course content</h1><p>Each course has a lesson and an assignment for every day. Add your Google Drive video links here.</p></div></div>' +
+  var html = '<div class="page-head"><div><h1>' + (admin || ME.role === "trainer" ? "Course content" : "Courses") + '</h1><p>' + (admin || ME.role === "trainer" ? "Each course has a lesson and an assignment for every day. Add your Google Drive video links here." : "Every course with all its days, from Day 1 to the last day.") + '</p></div></div>' +
     (admin && missing.length ? '<div class="card next" style="margin-bottom:14px"><div><h3>Load syllabus for ' + missing.map(function (s) { return esc(s.title.replace(" Professional", "").replace(" Workbench", "")); }).join(", ") + '</h3><p class="small muted" style="margin-top:4px">Creates the course with every day from your website syllabus. Existing courses are not touched.</p></div><button class="btn" type="button" id="seed">Load syllabus</button></div>' : "") +
     (courses.length ? '<div class="cards">' + courses.map(function (c) {
       return '<a class="card course-card" href="#/c/' + esc(c.id) + '"><span class="code" style="align-self:flex-start">' + esc(c.code) + "</span><div><h3>" + esc(c.title) + '</h3><p class="small muted" style="margin-top:4px">' + esc(c.summary || "") + "</p></div>" +
@@ -1128,9 +1157,11 @@ async function coursesView() {
         missing.forEach(function (c, i) {
           ops.push({ type: "set", path: "courses/" + c.id, data: { code: c.code, title: c.title, summary: c.summary, days: c.days, hours: c.hours, learn: c.learn, tools: c.tools, capstone: c.capstone, submitHint: c.submitHint, order: syl.indexOf(c) + 1, published: true, createdAt: DB.now() } });
           c.lessons.forEach(function (l) {
-            ops.push({ type: "set", path: "courses/" + c.id + "/lessons/d" + l.day, data: { day: l.day, title: l.title, notes: "", videoUrl: "", resourceUrl: "" } });
+            var pd = planDay(c.id, l.day);
+            ops.push({ type: "set", path: "courses/" + c.id + "/lessons/d" + l.day, data: { day: l.day, title: l.title, notes: pd ? "What we cover today:\n- " + pd.topics.join("\n- ") : "", videoUrl: "", resourceUrl: "" } });
             ops.push({ type: "set", path: "courses/" + c.id + "/assignments/d" + l.day, data: { day: l.day, title: "Day " + l.day + " practice: " + l.title,
-              instructions: "Practise today's topic (" + l.title + ") on your own.\nSave your work and share it as a Google Drive link.\nWhat to upload: " + c.submitHint + "." } });
+              instructions: pd ? "Take-home task:\n" + pd.task + "\n\nSave your work and share it as a Google Drive link.\nWhat to upload: " + c.submitHint + "." :
+                "Practise today's topic (" + l.title + ") on your own.\nSave your work and share it as a Google Drive link.\nWhat to upload: " + c.submitHint + "." } });
           });
         });
         await DB.batchWrite(ops); toast("Syllabus loaded."); route();
@@ -1177,6 +1208,18 @@ function bindRes(cid, list) {
       try { await DB.del("courses/" + cid + "/resources/" + id); toast("Deleted."); route(); } catch (er) { fail(er); }
     };
   });
+}
+/* Read-only course outline: every day, Day 1 to the last day, for any signed-in user. */
+async function courseOutline(cid) {
+  var r = await Promise.all([DB.get("courses/" + cid), data.lessons(cid)]);
+  var c = r[0]; if (!c) throw new Error("Course not found.");
+  var lessons = r[1].length ? r[1] : Array.from({ length: c.days || 0 }, function (_, i) { return { day: i + 1, title: "Day " + (i + 1) }; });
+  return '<p><a class="btn line sm" href="#/courses">← Courses</a></p><div class="page-head" style="margin-top:14px"><div><p class="mono">' + esc(c.code) + " · " + esc(c.days) + " days · " + esc(c.hours) + " hrs</p><h1>" + esc(c.title) + "</h1><p>" + esc(c.summary || "") + "</p></div></div>" +
+    (c.learn && c.learn.length ? '<div class="card" style="margin-bottom:18px"><h3>What you will learn</h3><ul style="margin:10px 0 0 18px">' + c.learn.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>" : "") +
+    '<h2 style="margin:22px 0 12px">Day-by-day</h2><div class="timeline">' + lessons.map(function (l) {
+      return '<div class="day"><span class="n">DAY ' + String(l.day).padStart(2, "0") + '</span><span class="t">' + esc(l.title) + "</span></div>";
+    }).join("") + "</div>" +
+    (c.capstone ? '<h2 style="margin:26px 0 12px">Industry capstone</h2><div class="card"><p>' + esc(c.capstone) + "</p></div>" : "");
 }
 async function courseEditor(cid) {
   var r = await Promise.all([DB.get("courses/" + cid), data.lessons(cid), data.assignments(cid), DB.list("courses/" + cid + "/resources").catch(function () { return []; })]);

@@ -78,6 +78,13 @@ function statusChip(s) {
   return chip("Submitted", "warn");
 }
 function spinner() { return '<div class="spinner" role="status" aria-label="Loading"></div>'; }
+/* Fire-and-forget notification mail through the Apps Script file service. Never blocks the screen. */
+function notifyMail(body) {
+  try {
+    if (!NLF.enabled()) return;
+    B.auth.getToken().then(function (t) { body.action = "notify"; body.token = t; return NLF.api(body); }).catch(function () {});
+  } catch (e) {}
+}
 function verifyUrl(id) { return location.href.replace(/app\.html.*$/, "verify.html?id=" + encodeURIComponent(id)); }
 
 /* ---------------- state ---------------- */
@@ -657,7 +664,7 @@ async function studentResources(bid) {
       var key = "r_" + x.id, sub = subs[key], closed = x.status === "closed";
       if (x.kind === "assignment") asg.push(key);
       return '<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start"><div style="flex:1;min-width:200px"><h3>' + esc(x.title) + "</h3>" + (x.desc ? '<p class="small muted" style="margin-top:4px;white-space:pre-line">' + esc(x.desc) + "</p>" : "") + '</div><div class="row">' +
-        resLinks(x) + (!isUrl(x.url) && x.kind !== "assignment" ? chip("Link coming soon", "warn") : "") + (x.kind === "assignment" ? (closed ? chip("Closed", "bad") : sub ? statusChip(sub) : chip("Open", "hot")) : "") + "</div></div>" +
+        resLinks(x) + fileBtns(x.fileId, "courses/" + b.courseId + "/resources/" + x.id, x.fileName, x.fileSize) + (!isUrl(x.url) && !x.fileId && x.kind !== "assignment" ? chip("Link coming soon", "warn") : "") + (x.kind === "assignment" ? (closed ? chip("Closed", "bad") : sub ? statusChip(sub) : chip("Open", "hot")) : "") + "</div></div>" +
         (x.kind === "assignment" ? workBox(sub, key, closed && !sub) : "") + "</div>";
     }).join("") + "</div>" + (sec[0] === "apdl" && b.courseId === "ansys" ? dofCard() : "");
   }).join("");
@@ -847,7 +854,7 @@ function tabStudents(M) {
         $("#addStu").onsubmit = async function (e) {
           e.preventDefault(); var id = $("#stuSel").value; if (!id) return toast("Choose a student first.", true);
           var u = opts.filter(function (x) { return x.id === id; })[0];
-          try { await DB.update("batches/" + b.id, { studentIds: DB.arrayUnion(id), students: (b.students || []).concat([{ uid: id, name: u.name || u.email, email: u.email || "", phone: u.phone || "" }]) }); toast(u.name + " added."); route(); } catch (er) { fail(er); }
+          try { await DB.update("batches/" + b.id, { studentIds: DB.arrayUnion(id), students: (b.students || []).concat([{ uid: id, name: u.name || u.email, email: u.email || "", phone: u.phone || "" }]) }); notifyMail({ type: "batchAdded", batchId: b.id, uid: id }); toast(u.name + " added. A batch email is on its way."); route(); } catch (er) { fail(er); }
         };
       } catch (er) { fail(er); }
     })();
@@ -1175,14 +1182,14 @@ function resPanel(cid, list) {
   var seed = cid === "ansys" && !list.length && window.NL_ANSYS_RES;
   return '<h2 style="margin:30px 0 8px">Course resources</h2><p class="muted small" style="max-width:640px">Links, quizzes, notes and assignments students see under Course resources. An item marked Assignment lets students upload their file.</p>' +
     (seed ? '<div class="card next" style="margin:14px 0"><div><h3>Load the ANSYS resources from your sheet</h3><p class="small muted" style="margin-top:4px">Software links, notes, 8 quizzes, exams, APDL / Workbench / CFD assignments and the final project (' + window.NL_ANSYS_RES.length + ' items).</p></div><button class="btn" type="button" id="seedRes">Load ' + window.NL_ANSYS_RES.length + " items</button></div>" : "") +
-    '<form class="card" id="addRes" style="margin:14px 0"><h3>Add a resource</h3><div class="grid3" style="margin-top:12px"><div class="field"><label class="lbl">Section</label><select name="section">' + secOpts("notes") + '</select></div><div class="field"><label class="lbl">Title</label><input name="title" required maxlength="120"></div><div class="field"><label class="lbl">Link (optional)</label><input name="url" type="text" inputmode="url" autocapitalize="off" spellcheck="false"></div></div>' +
+    '<form class="card" id="addRes" style="margin:14px 0"><h3>Add a resource</h3><div class="grid3" style="margin-top:12px"><div class="field"><label class="lbl">Section</label><select name="section">' + secOpts("notes") + '</select></div><div class="field"><label class="lbl">Title</label><input name="title" required maxlength="120"></div><div class="field"><label class="lbl">Link (optional)</label><input name="url" type="text" inputmode="url" autocapitalize="off" spellcheck="false"></div><div class="field"><label class="lbl">Or upload a file (PDF, ZIP, image up to 20 MB)</label><input name="file" type="file" accept=".pdf,.zip,.png,.jpg,.jpeg,.step,.stp,.txt"></div></div>' +
     '<label class="row small" style="margin-bottom:12px"><input type="checkbox" name="asg"> This is an assignment (students upload a file)</label><button class="btn sm" type="submit">Add</button></form>' +
     list.map(function (x) {
-      return '<details class="edit"><summary><span class="n">' + esc((SECTIONS.filter(function (z) { return z[0] === x.section; })[0] || ["", x.section])[1].split(" ")[0].toUpperCase().slice(0, 7)) + '</span><span class="t">' + esc(x.title) + "</span>" + (x.kind === "assignment" ? chip(x.status === "closed" ? "Closed" : "Assignment", x.status === "closed" ? "bad" : "hot") : "") + (isUrl(x.url) ? "" : chip("No link", "warn")) + "</summary>" +
+      return '<details class="edit"><summary><span class="n">' + esc((SECTIONS.filter(function (z) { return z[0] === x.section; })[0] || ["", x.section])[1].split(" ")[0].toUpperCase().slice(0, 7)) + '</span><span class="t">' + esc(x.title) + "</span>" + (x.kind === "assignment" ? chip(x.status === "closed" ? "Closed" : "Assignment", x.status === "closed" ? "bad" : "hot") : "") + (isUrl(x.url) || x.fileId ? "" : chip("No link", "warn")) + "</summary>" +
         '<div class="body"><form data-res="' + esc(x.id) + '"><div class="grid2"><div class="field"><label class="lbl">Title</label><input name="title" value="' + esc(x.title) + '" required></div><div class="field"><label class="lbl">Section</label><select name="section">' + secOpts(x.section) + "</select></div>" +
         '<div class="field"><label class="lbl">Link</label><input name="url" type="text" inputmode="url" autocapitalize="off" spellcheck="false" value="' + esc(x.url || "") + '"></div><div class="field"><label class="lbl">Reference / model link</label><input name="refUrl" type="text" inputmode="url" autocapitalize="off" spellcheck="false" value="' + esc(x.refUrl || "") + '"></div>' +
         '<div class="field"><label class="lbl">Type</label><select name="kind"><option value="link"' + (x.kind !== "assignment" ? " selected" : "") + '>Link only</option><option value="assignment"' + (x.kind === "assignment" ? " selected" : "") + '>Assignment (students upload)</option></select></div><div class="field"><label class="lbl">Status</label><select name="status"><option value="open"' + (x.status !== "closed" ? " selected" : "") + '>Open</option><option value="closed"' + (x.status === "closed" ? " selected" : "") + ">Closed</option></select></div></div>" +
-        '<div class="field"><label class="lbl">Note for students</label><textarea name="desc" rows="2">' + esc(x.desc || "") + '</textarea></div><div class="row"><button class="btn sm" type="submit">Save</button><button class="btn danger sm" type="button" data-resdel>Delete</button></div></form></div></details>';
+        '<div class="field"><label class="lbl">File' + (x.fileId ? " (now: " + esc(x.fileName || "file") + ", choose to replace)" : " (upload a PDF or ZIP)") + '</label><input name="file" type="file" accept=".pdf,.zip,.png,.jpg,.jpeg,.step,.stp,.txt"></div><div class="field"><label class="lbl">Note for students</label><textarea name="desc" rows="2">' + esc(x.desc || "") + '</textarea></div><div class="row"><button class="btn sm" type="submit">Save</button><button class="btn danger sm" type="button" data-resdel>Delete</button></div></form></div></details>';
     }).join("");
 }
 function bindRes(cid, list) {
@@ -1194,14 +1201,24 @@ function bindRes(cid, list) {
   var af = $("#addRes"); if (af) af.onsubmit = async function (e) {
     e.preventDefault(); var g = function (n) { return af.querySelector("[name=" + n + "]"); }, u = cleanUrl(g("url").value);
     if (u && !isUrl(u)) return toast("The link doesn't look right.", true);
-    try { await DB.add("courses/" + cid + "/resources", { section: g("section").value, title: g("title").value.trim(), url: u || "", refUrl: "", desc: "", kind: g("asg").checked ? "assignment" : "link", status: "open", order: 500 + list.length }); toast("Added."); route(); } catch (er) { fail(er); }
+    var fl = g("file") && g("file").files[0], btn = af.querySelector("button[type=submit]"); btn.disabled = true;
+    try {
+      var rec = { section: g("section").value, title: g("title").value.trim(), url: u || "", refUrl: "", desc: "", kind: g("asg").checked ? "assignment" : "link", status: "open", order: 500 + list.length };
+      if (fl) { btn.textContent = "Uploading…"; var up = await NLF.upload(fl, B.auth.getToken, ME.uid); rec.fileId = up.fileId; rec.fileName = up.fileName; rec.fileSize = up.fileSize; }
+      await DB.add("courses/" + cid + "/resources", rec); toast(fl ? "Uploaded and added." : "Added."); route();
+    } catch (er) { fail(er); btn.disabled = false; btn.textContent = "Add"; }
   };
   $$("form[data-res]").forEach(function (f) {
     var id = f.getAttribute("data-res"), g = function (n) { return f.querySelector("[name=" + n + "]"); };
     f.onsubmit = async function (e) {
       e.preventDefault(); var u = cleanUrl(g("url").value), ru = cleanUrl(g("refUrl").value);
       if ((u && !isUrl(u)) || (ru && !isUrl(ru))) return toast("One of the links doesn't look right.", true);
-      try { await DB.update("courses/" + cid + "/resources/" + id, { title: g("title").value.trim(), section: g("section").value, url: u || "", refUrl: ru || "", kind: g("kind").value, status: g("status").value, desc: g("desc").value.trim() }); toast("Saved."); route(); } catch (er) { fail(er); }
+      var fl = g("file") && g("file").files[0], sb = f.querySelector("button[type=submit]"); sb.disabled = true;
+      try {
+        var upd = { title: g("title").value.trim(), section: g("section").value, url: u || "", refUrl: ru || "", kind: g("kind").value, status: g("status").value, desc: g("desc").value.trim() };
+        if (fl) { sb.textContent = "Uploading…"; var up = await NLF.upload(fl, B.auth.getToken, ME.uid); upd.fileId = up.fileId; upd.fileName = up.fileName; upd.fileSize = up.fileSize; }
+        await DB.update("courses/" + cid + "/resources/" + id, upd); toast("Saved."); route();
+      } catch (er) { fail(er); sb.disabled = false; sb.textContent = "Save"; }
     };
     f.querySelector("[data-resdel]").onclick = async function () {
       if (this.dataset.confirm !== "1") { this.dataset.confirm = "1"; this.textContent = "Tap to confirm"; return; }
@@ -1283,7 +1300,7 @@ async function adminPeople(tab) {
     }).join("") + "</tbody></table></div>" : '<div class="empty">Nobody here yet.</div>');
   render(html, function () {
     $("#copyLink").onclick = function () { navigator.clipboard.writeText(signup).then(function () { toast("Sign-up link copied."); }, function () { toast(signup); }); };
-    $$("[data-approve]").forEach(function (b) { b.onclick = async function () { try { await DB.update("users/" + this.getAttribute("data-approve"), { isApproved: true }); toast("Trainer approved."); route(); } catch (er) { fail(er); } }; });
+    $$("[data-approve]").forEach(function (b) { b.onclick = async function () { try { var tid = this.getAttribute("data-approve"); await DB.update("users/" + tid, { isApproved: true }); notifyMail({ type: "approved", uid: tid }); toast("Trainer approved. An email is on its way to them."); route(); } catch (er) { fail(er); } }; });
     $$("[data-delu]").forEach(function (b) { b.onclick = async function () {
       if (this.dataset.confirm !== "1") { this.dataset.confirm = "1"; this.textContent = "Tap to confirm"; return; }
       try { await DB.del("users/" + this.getAttribute("data-delu")); toast("Profile removed. Their login still exists in Firebase Authentication."); route(); } catch (er) { fail(er); }

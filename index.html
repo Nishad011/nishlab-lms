@@ -84,6 +84,16 @@
         if(pw.length<6){busy=false;$("go").disabled=false;return msg("Use at least 6 characters for the password.")}
         var u=await B.auth.signUp(email,pw);
         await B.db.set("users/"+u.uid,{name:name,email:email,phone:phone,role:role,isApproved:role==="student",createdAt:B.db.now()});
+        // welcome mail + alert to the owner; never blocks or breaks sign-up
+        try{
+          var tk=await B.auth.getToken();
+          if(window.LMS_FILES_URL&&tk){
+            await Promise.race([
+              fetch(window.LMS_FILES_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({action:"notify",type:"signup",token:tk})}).catch(function(){}),
+              new Promise(function(r){setTimeout(r,6000)})
+            ]);
+          }
+        }catch(_){}
       }
       location.href="app.html";
     }catch(e){msg(nice(e));busy=false;$("go").disabled=false;}

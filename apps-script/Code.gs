@@ -82,6 +82,17 @@ function download_(d) {
   return { ok: true, name: f.getName(), mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
 }
 
+// Student contact details live in batches/{id}/roster (admin and batch trainer only); older batches may still carry them on the batch itself.
+function roster_(bid, token, legacy) {
+  var out = [], r = fsGet_('batches/' + bid + '/roster', token);
+  ((r && r.documents) || []).forEach(function (d) {
+    var f = d.fields || {}; out.push({ uid: val_(f.uid), name: val_(f.name), email: val_(f.email), phone: val_(f.phone) });
+  });
+  var have = {}; out.forEach(function (x) { have[x.uid] = 1; });
+  (legacy || []).forEach(function (x) { if (x && x.uid && !have[x.uid]) out.push(x); });
+  return out;
+}
+
 function esc_(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function mail_(d) {
   var u = who_(d.token); if (!u) throw new Error('Please sign in again.');
@@ -92,7 +103,7 @@ function mail_(d) {
   if (!allowed) throw new Error('Only the batch trainer or admin can email students.');
   var url = String(d.url || ''); if (!/^https:\/\/\S+$/.test(url)) throw new Error('Bad link.');
   var topic = String(d.topic || 'Class recording').slice(0, 140), date = String(d.date || '');
-  var course = val_(fl.courseTitle) || 'your course', students = val_(fl.students) || [], sent = 0, seen = {};
+  var course = val_(fl.courseTitle) || 'your course', students = roster_(bid, d.token, val_(fl.students)), sent = 0, seen = {};
   students.forEach(function (s) {
     var em = s && s.email; if (!em || seen[em] || !/^\S+@\S+$/.test(em)) return; seen[em] = 1;
     var first = String(s.name || '').split(' ')[0] || 'there';
@@ -226,7 +237,7 @@ function nBatch_(u, d) {
   if (!allowed) allowed = role_(fsGet_('users/' + u.uid, d.token)) === 'admin';
   if (!allowed) throw new Error('Only the batch trainer or admin can send this.');
   if ((val_(fl.studentIds) || []).indexOf(sid) < 0) throw new Error('That student is not in this batch.');
-  var stu = (val_(fl.students) || []).filter(function (s) { return s && s.uid === sid; })[0];
+  var stu = roster_(bid, d.token, val_(fl.students)).filter(function (s) { return s && s.uid === sid; })[0];
   if (!stu || !/^\S+@\S+$/.test(stu.email || '')) throw new Error('No email for that student.');
   if (!once_('bat_' + bid + '_' + sid)) return { ok: true, sent: 0 };
   var name = String(stu.name || 'there'), course = val_(fl.courseTitle) || 'your course', meet = String(val_(fl.meetLink) || '');

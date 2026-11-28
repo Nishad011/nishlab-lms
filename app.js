@@ -29,6 +29,7 @@ function friendly(e) {
   return "Something went wrong: " + ((e && e.message) || c);
 }
 function isUrl(u) { return /^https?:\/\/\S+$/i.test(String(u || "").trim()); }
+function pubStu(s) { return { uid: s.uid, name: s.name || "" }; }
 function cleanUrl(u) { u = String(u || "").trim(); return u && !/^https?:\/\//i.test(u) ? "https://" + u : u; }
 function driveEmbed(u) {
   if (!u) return null;
@@ -765,7 +766,9 @@ function batchCard(b, c) {
 async function manageBatch(bid, tab) {
   var b = await DB.get("batches/" + bid);
   if (!b) throw new Error("Batch not found.");
-  var r = await Promise.all([DB.get("courses/" + b.courseId), data.lessons(b.courseId), data.sessions(bid), data.submissions(bid), data.progress(bid), data.certsForBatch(bid), data.assignments(b.courseId), DB.list("courses/" + b.courseId + "/resources").catch(function () { return []; }), DB.list("batches/" + bid + "/recordings").catch(function () { return []; })]);
+  var r = await Promise.all([DB.get("courses/" + b.courseId), data.lessons(b.courseId), data.sessions(bid), data.submissions(bid), data.progress(bid), data.certsForBatch(bid), data.assignments(b.courseId), DB.list("courses/" + b.courseId + "/resources").catch(function () { return []; }), DB.list("batches/" + bid + "/recordings").catch(function () { return []; }), DB.list("batches/" + bid + "/roster").catch(function () { return []; })]);
+  var rost = {}; (r[9] || []).forEach(function (x) { rost[x.id] = x; });
+  b.students = (b.students || []).map(function (s) { var x = rost[s.uid]; return x ? Object.assign({}, s, { email: x.email || s.email || "", phone: x.phone || s.phone || "" }) : s; });
   var M = { b: b, c: r[0] || { title: b.courseTitle, days: 0 }, lessons: r[1], ses: r[2], subs: r[3], prog: r[4], certs: r[5], asg: r[6], res: r[7], recs: r[8] };
   var pendingWork = M.subs.filter(function (s) { return s.status === "submitted"; }).length;
   var tabs = [["classes", "Classes"], ["attendance", "Attendance"], ["recordings", "Recordings"], ["students", "Students"], ["work", "Submissions" + (pendingWork ? " (" + pendingWork + ")" : "")], ["settings", "Settings"]];
@@ -854,7 +857,7 @@ function tabStudents(M) {
         $("#addStu").onsubmit = async function (e) {
           e.preventDefault(); var id = $("#stuSel").value; if (!id) return toast("Choose a student first.", true);
           var u = opts.filter(function (x) { return x.id === id; })[0];
-          try { await DB.update("batches/" + b.id, { studentIds: DB.arrayUnion(id), students: (b.students || []).concat([{ uid: id, name: u.name || u.email, email: u.email || "", phone: u.phone || "" }]) }); notifyMail({ type: "batchAdded", batchId: b.id, uid: id }); toast(u.name + " added. A batch email is on its way."); route(); } catch (er) { fail(er); }
+          try { await DB.set("batches/" + b.id + "/roster/" + id, { uid: id, name: u.name || u.email, email: u.email || "", phone: u.phone || "" }); await DB.update("batches/" + b.id, { studentIds: DB.arrayUnion(id), students: (b.students || []).map(pubStu).concat([{ uid: id, name: u.name || u.email }]) }); notifyMail({ type: "batchAdded", batchId: b.id, uid: id }); toast(u.name + " added. A batch email is on its way."); route(); } catch (er) { fail(er); }
         };
       } catch (er) { fail(er); }
     })();
@@ -862,7 +865,7 @@ function tabStudents(M) {
       btn.onclick = async function () {
         if (this.dataset.confirm !== "1") { this.dataset.confirm = "1"; this.textContent = "Tap to confirm"; return; }
         var uid = this.getAttribute("data-rm");
-        try { await DB.update("batches/" + b.id, { studentIds: DB.arrayRemove(uid), students: (b.students || []).filter(function (s) { return s.uid !== uid; }) }); toast("Student removed from batch."); route(); } catch (er) { fail(er); }
+        try { await DB.update("batches/" + b.id, { studentIds: DB.arrayRemove(uid), students: (b.students || []).filter(function (s) { return s.uid !== uid; }).map(pubStu) }); await DB.del("batches/" + b.id + "/roster/" + uid).catch(function () {}); toast("Student removed from batch."); route(); } catch (er) { fail(er); }
       };
     });
     $$("[data-issue]").forEach(function (btn) {
@@ -1001,12 +1004,12 @@ async function studentRecordings(bid) {
   var b = await DB.get("batches/" + bid); if (!b) throw new Error("This batch was not found or you are not in it.");
   var r = await Promise.all([DB.get("courses/" + b.courseId), data.sessions(bid), DB.list("batches/" + bid + "/recordings").catch(function () { return []; })]);
   var list = allRecordings(r[1], r[2]), c = r[0] || { title: b.courseTitle };
-  return render('<p><a class="btn line sm" href="#/b/' + esc(bid) + '">← ' + esc(c.title) + '</a></p><div class="page-head" style="margin-top:14px"><div><h1>Class recordings</h1><p>Missed a class or want to revise? Watch it here. New recordings are also emailed to you.</p></div></div>' +
+  return render('<p><a class="btn line sm" href="#/b/' + esc(bid) + '">← ' + esc(c.title) + '</a></p><div class="page-head" style="margin-top:14px"><div><h1>Class recordings</h1><p>Missed a class or want to revise? Watch it here. If Google asks for access, tell your trainer. New recordings are also emailed to you.</p></div></div>' +
     (list.length ? '<div class="stack">' + list.map(function (x) { return recCard(x, false); }).join("") + "</div>" : '<div class="empty">No recordings yet. Your trainer adds them after each class.</div>'));
 }
 function tabRecordings(M) {
   var b = M.b, list = allRecordings(M.ses, M.recs), canSeed = M.b.courseId === "ansys" && window.NL_ANSYS_RECS && !M.recs.length;
-  var html = '<form class="card" id="addRec"><h3>Add a class recording</h3><p class="small muted" style="margin:4px 0 12px">Paste the Google Drive or Zoom link. Students see it under Class recordings.</p><div class="grid3">' +
+  var html = '<form class="card" id="addRec"><h3>Add a class recording</h3><p class="small muted" style="margin:4px 0 12px">Paste the Google Drive or Zoom link. Students see it under Class recordings. In Drive, set sharing to <b>Anyone with the link: Viewer</b>, otherwise students will see a Request access page.</p><div class="grid3">' +
     '<div class="field"><label class="lbl" for="rd">Class date</label><input id="rd" type="date" value="' + today() + '" required></div>' +
     '<div class="field"><label class="lbl" for="rt">Topic</label><input id="rt" required maxlength="140" placeholder="APDL 2D Plane"></div>' +
     '<div class="field"><label class="lbl" for="ru">Recording link</label><input id="ru" type="text" inputmode="url" autocapitalize="off" spellcheck="false" required placeholder="https://drive.google.com/file/d/..."></div></div>' +

@@ -53,12 +53,18 @@ service cloud.firestore {
       allow create, delete: if isAdmin();
       allow update: if isAdmin()
                     || (signedIn() && resource.data.trainerId == request.auth.uid
-                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['meetLink', 'timing', 'status']));
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['meetLink', 'timing', 'status', 'startDate']));
 
       // classes held for the batch, with attendance
       match /sessions/{sessionId} {
         allow read: if isAdmin() || isBatchTrainer(batchId) || inBatch(batchId);
         allow write: if isAdmin() || isBatchTrainer(batchId);
+      }
+
+      // student contact details: admin and the batch trainer only (classmates must not see them)
+      match /roster/{uid} {
+        allow read: if isAdmin() || isBatchTrainer(batchId);
+        allow write: if isAdmin();
       }
 
       // class recording links

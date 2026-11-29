@@ -122,3 +122,4 @@ input[type=checkbox]{accent-color:var(--gold)}
 .toast{background:#232327;border-left-color:var(--gold)}
 h1,h2{color:#fff}
 .auth-tabs button[aria-selected=true]{color:#141414}
+.auth-art li::before{color:var(--gold)}

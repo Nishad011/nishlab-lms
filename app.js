@@ -141,7 +141,7 @@ B.auth.onChange(async function (u) {
       showWho({ name: u.email, role: "?" }); return;
     }
     ME = Object.assign({ uid: u.uid, email: u.email }, p);
-    if (ME.role === "counsellor") { location.href = "crm/app.html"; return; }
+    if (ME.role === "counsellor") { location.href = "https://crm.nishlabcreations.online/app.html"; return; }
     showWho(ME);
     if (ME.role === "trainer" && !ME.isApproved) {
       view.innerHTML = '<div class="card" style="max-width:560px"><span class="chip warn">Waiting for approval</span><h2 style="margin-top:12px">Your trainer account is almost ready</h2><p class="muted" style="margin-top:8px">The admin needs to approve trainer accounts before you can see batches. You will have access as soon as that is done. Refresh this page later.</p></div>';

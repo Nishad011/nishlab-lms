@@ -11,18 +11,23 @@ service cloud.firestore {
     function batch(b) { return get(/databases/$(database)/documents/batches/$(b)).data; }
     function isBatchTrainer(b) { return signedIn() && batch(b).trainerId == request.auth.uid; }
     function inBatch(b) { return signedIn() && request.auth.uid in batch(b).studentIds; }
+    // CRM counsellor: approved by admin and not paused
+    function isCounsellor() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && me().role == 'counsellor' && me().isApproved == true && me().get('crmActive', true) != false; }
+    function leadOwner(id) { return get(/databases/$(database)/documents/leads/$(id)).data.assignedTo == request.auth.uid; }
+    function leadOwnerAfter(id) { return getAfter(/databases/$(database)/documents/leads/$(id)).data.assignedTo == request.auth.uid; }
 
     // ---------- People ----------
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
       // self sign-up: students are active at once, trainers wait for admin approval
       allow create: if signedIn() && request.auth.uid == uid
-                    && request.resource.data.role in ['student', 'trainer']
+                    && request.resource.data.role in ['student', 'trainer', 'counsellor']
                     && request.resource.data.isApproved == (request.resource.data.role == 'student');
       // users may edit their own profile but never their role or approval
       allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
                     && request.resource.data.role == resource.data.role
-                    && request.resource.data.isApproved == resource.data.isApproved);
+                    && request.resource.data.isApproved == resource.data.isApproved
+                    && request.resource.data.get('crmActive', true) == resource.data.get('crmActive', true));
       allow delete: if isAdmin();
     }
 
@@ -143,6 +148,29 @@ service cloud.firestore {
       allow read, update: if signedIn() && resource.data.userId == request.auth.uid;
       allow create: if isAdmin() || isTrainer();
       allow delete: if isAdmin();
+    }
+
+    // ---------- CRM (crm/ folder) ----------
+    // lead id = phone digits with country code, so one number = one lead
+    match /leads/{leadId} {
+      // a counsellor may check whether a number exists (get on a missing doc) but only read their own leads
+      allow get: if isAdmin() || (isCounsellor() && (resource == null || resource.data.assignedTo == request.auth.uid));
+      allow list: if isAdmin() || (isCounsellor() && resource.data.assignedTo == request.auth.uid);
+      allow create: if isAdmin() || (isCounsellor() && request.resource.data.assignedTo == request.auth.uid);
+      allow update: if isAdmin() || (isCounsellor() && resource.data.assignedTo == request.auth.uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'email', 'city', 'course', 'source', 'stage', 'nextFollowUp', 'lastNote', 'lastContactAt', 'contactCount', 'amount', 'convertedAt', 'convertedMonth', 'lostReason', 'updatedAt', 'updatedBy']));
+      allow delete: if isAdmin();
+
+      match /activity/{actId} {
+        allow read: if isAdmin() || (isCounsellor() && leadOwner(leadId));
+        allow create: if (isAdmin() || (isCounsellor() && leadOwnerAfter(leadId))) && request.resource.data.by == request.auth.uid;
+        allow update: if false;
+        allow delete: if isAdmin();
+      }
+    }
+    match /crm/{docId} {
+      allow read: if isAdmin() || isCounsellor();
+      allow write: if isAdmin();
     }
   }
 }

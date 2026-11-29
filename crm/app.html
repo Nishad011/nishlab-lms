@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NISHLAB CRM</title>
+<meta name="theme-color" content="#1d1e42">
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=23">
+<link rel="stylesheet" href="crm.css?v=2">
+</head>
+<body>
+<header class="cbar">
+  <a class="brand" href="#/"><img src="../logo.png" alt="" width="16" height="24"><span><b>NISHLAB</b> CRM</span></a>
+  <nav class="cnav" id="nav" aria-label="Main"></nav>
+  <div class="cwho" id="who" hidden><span class="avatar" id="avatar" aria-hidden="true"></span><span class="cwho-t"><b id="userName"></b><small id="roleChip"></small></span><button class="btn line sm" id="signOut" type="button">Log out</button></div>
+</header>
+<main class="cmain" id="view"><div class="spinner"></div></main>
+<nav class="cbottom" id="bnav" aria-label="Main"></nav>
+<div class="sheet-bg" id="sheetBg" hidden></div>
+<section class="sheet" id="sheet" hidden aria-modal="true" role="dialog"></section>
+
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+<script src="../firebase-config.js"></script>
+<script src="crm.js?v=2"></script>
+</body>
+</html>

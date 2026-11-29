@@ -1,5 +1,4 @@
 /* NISHLAB CRM — builds on ../style.css (LMS theme) */
-html{background:#232449}
 body{padding-bottom:84px}
 .cbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:18px;padding:12px 20px;background:rgba(29,30,66,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .cbar .brand{display:flex;align-items:center;gap:8px;text-decoration:none;font-weight:700;letter-spacing:.02em;white-space:nowrap}
@@ -82,3 +81,44 @@ table.t th,table.t td{text-align:left;padding:9px 8px;border-bottom:1px solid va
 table.t th{color:var(--muted);font-size:.74rem;text-transform:uppercase;letter-spacing:.04em}
 .scroll-x{overflow-x:auto}
 .check-row{display:flex;align-items:center;gap:8px;margin:8px 0}
+
+/* ===== CRM theme: black · grey · gold (overrides the LMS violet look) ===== */
+:root{
+  --bg:#0b0b0d;--frame:#0e0e10;--side:#0e0e10;--main:#111113;--panel:#17171a;--panel-2:#232327;--line:#2f2f35;
+  --text:#f4f1e8;--muted:#9c9ca3;--steel:#cfcfd4;
+  --hot:#d4a537;--hot-2:#e9c46a;--gold:#d4a537;
+  --grad:linear-gradient(90deg,#f0cf7a,#c9962c);
+}
+html,body{background:#0b0b0d}
+body{background:#0b0b0d;background-image:none}
+.btn{color:#141414;box-shadow:0 8px 20px -12px rgba(212,165,55,.8)}
+.btn.line,.btn.ghost{color:var(--text)}
+.btn.danger{color:var(--bad)}
+.btn.wa{color:#fff}.btn.call{background:#2a2a2f;color:var(--hot-2);box-shadow:inset 0 0 0 1px rgba(212,165,55,.5)}
+.icon-btn.call{background:#2a2a2f;color:var(--hot-2)}
+input,select,textarea{background:#0f0f12;border-color:var(--line)}
+input:focus,select:focus,textarea:focus{border-color:var(--gold)}
+input[type=checkbox]{accent-color:var(--gold)}
+.brand img{filter:drop-shadow(0 0 8px rgba(212,165,55,.45))}
+.brand b,.auth-art h1 em{background:linear-gradient(90deg,#f0cf7a,#c9962c);-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand small{color:var(--hot-2);border-color:rgba(212,165,55,.45)}
+.auth-art{background:#111113;border-right-color:var(--line)}
+.auth-art::before{background-image:linear-gradient(rgba(212,165,55,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(212,165,55,.05) 1px,transparent 1px)}
+.auth-form{background:#0b0b0d}
+.chip.hot{color:var(--hot-2);border-color:rgba(212,165,55,.5);background:rgba(212,165,55,.1)}
+.cbar{background:rgba(11,11,13,.94);border-bottom-color:var(--line)}
+.cnav a[aria-current=page],.cbottom a[aria-current=page]{color:#141414;background:var(--gold)}
+.cbottom{background:#0e0e10}
+.cwho .avatar,.avatar{background:linear-gradient(135deg,#f0cf7a,#a8781f);color:#141414;box-shadow:none}
+.kpi,.lead,.card,.empty,.tpl a{background:var(--panel);border:1px solid var(--line)}
+.lead:hover{border-color:rgba(212,165,55,.55)}
+.stage-tabs button[aria-pressed=true],.stage-pick button[aria-pressed=true]{color:#141414;background:var(--gold);border-color:var(--gold)}
+.st-interested{background:rgba(212,165,55,.16);color:var(--hot-2)}
+.st-new{background:rgba(207,207,212,.12);color:var(--steel)}
+.tl li::before{background:var(--gold)}
+.tpl a b{color:var(--hot-2)}
+.sheet{background:#121215;border-left:1px solid var(--line)}
+.sheet-bg{background:rgba(0,0,0,.7)}
+.toast{background:#232327;border-left-color:var(--gold)}
+h1,h2{color:#fff}
+.auth-tabs button[aria-selected=true]{color:#141414}

@@ -488,7 +488,38 @@
   }
 
   /* ---------- Import (admin) ---------- */
+  function csvRows(text) {
+    var rows = [], row = [], cur = "", q = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+      else if (ch === '"') q = true;
+      else if (ch === ",") { row.push(cur); cur = ""; }
+      else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cur); rows.push(row); row = []; cur = ""; }
+      else cur += ch;
+    }
+    if (cur || row.length) { row.push(cur); rows.push(row); }
+    return rows.filter(function (r) { return r.some(function (c) { return c.trim(); }); });
+  }
+  // CSV exported from Excel/Sheets with a header row (Phone + any of Name, Email, Course, Source, Stage, Follow-up, Amount, Converted month, Note)
+  function parseHeaderCsv(text) {
+    var rows = csvRows(text.replace(/^\ufeff/, "")); if (rows.length < 2) return null;
+    var h = rows[0].map(function (x) { return x.trim().toLowerCase(); });
+    var col = function (re) { for (var i = 0; i < h.length; i++) if (re.test(h[i])) return i; return -1; };
+    var ip = col(/phone|whatsapp|mobile|number/), is = col(/^stage|status/);
+    if (ip < 0 || is < 0) return null;
+    var idx = { name: col(/name/), email: col(/mail/), course: col(/course/), source: col(/source/), fu: col(/follow/), amt: col(/amount|paid/), cm: col(/converted/), note: col(/note/) };
+    var keys = STAGES.map(function (s) { return s.k; });
+    return rows.slice(1).map(function (r) {
+      var g = function (i) { return i >= 0 ? String(r[i] || "").trim() : ""; };
+      var st = g(is).toLowerCase(); var stObj = STAGES.filter(function (s) { return s.k === st || s.t.toLowerCase() === st; })[0];
+      return { raw: g(ip), name: g(idx.name), email: g(idx.email), course: g(idx.course), source: g(idx.source), stage: stObj ? stObj.k : "new",
+        nextFollowUp: /^\d{4}-\d{2}-\d{2}$/.test(g(idx.fu)) ? g(idx.fu) : "", amount: Number(g(idx.amt).replace(/[^\d.]/g, "")) || 0,
+        convertedMonth: /^\d{4}-\d{2}$/.test(g(idx.cm)) ? g(idx.cm) : "", note: g(idx.note), full: true };
+    }).filter(function (x) { return keys.indexOf(x.stage) >= 0; });
+  }
   function parseLines(text) {
+    var full = parseHeaderCsv(text); if (full) return full;
     var out = [];
     if (/BEGIN:VCARD/i.test(text)) {
       text.split(/END:VCARD/i).forEach(function (card) {
@@ -542,9 +573,10 @@
         var id = digits(r.raw);
         if (!id) { bad++; return; }
         if (have[id] || seen[id]) { dup++; return; }
-        seen[id] = 1; rows.push({ id: id, name: r.name, course: r.course });
+        seen[id] = 1; r.id = id; rows.push(r);
       });
-      $("#ires").innerHTML = '<p><b>' + rows.length + " new</b> · " + dup + " already in CRM / repeated · " + bad + " invalid numbers</p>" +
+      var stc = {}; rows.forEach(function (r) { stc[r.stage || "new"] = (stc[r.stage || "new"] || 0) + 1; });
+      $("#ires").innerHTML = '<p><b>' + rows.length + " new</b> (" + Object.keys(stc).map(function (k) { return stageName(k) + " " + stc[k]; }).join(", ") + ") · " + dup + " already in CRM / repeated · " + bad + " invalid numbers</p>" +
         (rows.length ? '<div class="scroll-x" style="max-height:300px;overflow-y:auto;margin-top:10px"><table class="t"><tr><th>Name</th><th>Phone</th><th>Course</th></tr>' +
           rows.slice(0, 300).map(function (r) { return "<tr><td>" + esc(r.name || "—") + "</td><td>" + esc(prettyPhone(r.id)) + "</td><td>" + esc(r.course || "—") + "</td></tr>"; }).join("") + "</table></div>" : "");
       $("#igo").disabled = !rows.length;
@@ -552,19 +584,23 @@
     $("#igo").onclick = async function () {
       if (!rows.length) return;
       var mode = $("#iasg").value, src = $("#isrc").value, counts = openCounts();
-      if (mode === "auto" && !Object.keys(counts).length) return toast("No active counsellors yet. Choose Me or Unassigned.", true);
+      if (mode === "auto" && !Object.keys(counts).length) mode = "";
       $("#igo").disabled = true; $("#igo").textContent = "Importing…";
       try {
         var ops = rows.map(function (r) {
-          var to = mode === "auto" ? pickLeastLoaded(counts) : mode;
+          var to = r.stage === "converted" ? "" : mode === "auto" ? pickLeastLoaded(counts) : mode;
           return { r: r, to: to };
         });
         for (var i = 0; i < ops.length; i += 200) {
           var b = db.batch();
           ops.slice(i, i + 200).forEach(function (o) {
-            b.set(db.doc("leads/" + o.r.id), { name: o.r.name, course: o.r.course, source: src, city: "", email: "", stage: "new", nextFollowUp: today(), assignedTo: o.to,
-              lastNote: "", contactCount: 0, createdAt: FV.serverTimestamp(), createdBy: ME.uid, updatedAt: FV.serverTimestamp(), updatedBy: ME.uid });
-            b.set(db.collection("leads/" + o.r.id + "/activity").doc(), { type: "created", text: "Imported (" + src + ")" + (o.to ? ", assigned to " + teamName(o.to) : ""), by: ME.uid, byName: ME.name || ME.email, at: FV.serverTimestamp() });
+            var r = o.r, f = r.full, stg = f ? r.stage : "new";
+            var doc = { name: r.name || "", course: r.course || "", source: (f && r.source) || src, city: "", email: r.email || "", stage: stg,
+              nextFollowUp: f ? (stg === "converted" || stg === "lost" ? "" : r.nextFollowUp) : today(), assignedTo: stg === "converted" ? "" : o.to,
+              lastNote: r.note || "", contactCount: 0, createdAt: FV.serverTimestamp(), createdBy: ME.uid, updatedAt: FV.serverTimestamp(), updatedBy: ME.uid };
+            if (stg === "converted") { doc.amount = r.amount || 0; if (r.convertedMonth) doc.convertedMonth = r.convertedMonth; }
+            b.set(db.doc("leads/" + r.id), doc);
+            b.set(db.collection("leads/" + r.id + "/activity").doc(), { type: "created", text: "Imported (" + doc.source + ")" + (doc.assignedTo ? ", assigned to " + teamName(doc.assignedTo) : "") + (r.note ? ". Note: " + r.note : ""), by: ME.uid, byName: ME.name || ME.email, at: FV.serverTimestamp() });
           });
           await b.commit();
         }

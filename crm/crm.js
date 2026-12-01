@@ -7,6 +7,36 @@
   var view = document.getElementById("view");
   var ME = null, ADMIN = false, LEADS = [], TEAM = [], CFG = null, OPEN_ID = null, LIMIT = 150;
   var F = { q: "", stage: "open", source: "", course: "", who: "", sort: "due" };
+  /* clean URLs: /crm/leads, /crm/team ... (no # and no .html). BASE is "/crm/" on the LMS host and "/" on a dedicated CRM host. */
+  var BASE = location.pathname.indexOf("/crm/") === 0 ? "/crm/" : "/";
+  var ROUTES = ["today", "leads", "add", "import", "team", "settings", "interns"];
+  var ALL = [], INTERNS = [];
+  var IF = { q: "", st: "all", role: "" };
+  var HIRE = [{ k: "applied", t: "Applied" }, { k: "screening", t: "Screening" }, { k: "selected", t: "Selected" }, { k: "joined", t: "Joined" }, { k: "rejected", t: "Rejected" }];
+  function isIntern(l) { return l.kind === "intern" || l.course === "Intern / Counsellor applicant"; }
+  function toPath(r) { var k = String(r).replace(/^#\/?/, ""); return BASE + (ROUTES.indexOf(k) >= 0 ? k : "today"); }
+  function curKey() {
+    var p = location.pathname; if (p.indexOf(BASE) === 0) p = p.slice(BASE.length);
+    p = p.replace(/\/+$/, "").replace(/\.html$/, "");
+    return ROUTES.indexOf(p) >= 0 ? p : "today";
+  }
+  function curHash() { var k = curKey(); return k === "today" ? "#/" : "#/" + k; }
+  function normalizeUrl() {
+    var h = location.hash;
+    if (h && h.indexOf("#/") === 0) history.replaceState(null, "", toPath(h));
+    else { var want = toPath("#/" + (curKey() === "today" ? "" : curKey())); if (location.pathname !== want) history.replaceState(null, "", want + location.search); }
+  }
+  function fixLinks(root) {
+    Array.prototype.forEach.call((root || document).querySelectorAll('a[href^="#/"]'), function (a) {
+      var r = a.getAttribute("href"); a.setAttribute("data-r", r); a.setAttribute("href", toPath(r));
+    });
+  }
+  function nav(r) { history.pushState(null, "", toPath(r)); route(); }
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a[data-r]");
+    if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
+    e.preventDefault(); nav(a.getAttribute("data-r"));
+  });
 
   var STAGES = [
     { k: "new", t: "New" }, { k: "noanswer", t: "No answer" }, { k: "interested", t: "Interested" },
@@ -115,7 +145,7 @@
 
   /* ---------- boot ---------- */
   auth.onAuthStateChanged(async function (u) {
-    if (!u) { location.href = "index.html"; return; }
+    if (!u) { location.href = BASE; return; }
     try {
       var s = await db.doc("users/" + u.uid).get();
       var p = s.exists ? s.data() : null;
@@ -133,9 +163,10 @@
         TEAM = us.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
         if (!c.exists) db.doc("crm/config").set(DEFAULT_CFG).catch(function () {});
       }
+      normalizeUrl();
       buildNav();
       listen();
-      window.addEventListener("hashchange", route);
+      window.addEventListener("popstate", route);
     } catch (e) { view.innerHTML = '<div class="err-box">' + esc(friendly(e)) + "</div>"; }
   });
   function gate(t, html) { view.innerHTML = '<div class="card" style="max-width:560px;margin:30px auto"><h2>' + esc(t) + '</h2><p class="muted" style="margin-top:8px">' + html + "</p></div>"; }
@@ -144,37 +175,42 @@
     $("#userName").textContent = ME.name || ME.email;
     $("#roleChip").textContent = ME.role === "admin" ? "Admin" : "Counsellor";
     $("#avatar").textContent = String(ME.name || ME.email || "?").trim().split(/\s+/).map(function (w) { return w[0]; }).slice(0, 2).join("").toUpperCase();
-    $("#signOut").onclick = function () { auth.signOut().then(function () { location.href = "index.html"; }); };
+    $("#signOut").onclick = function () { auth.signOut().then(function () { location.href = BASE; }); };
   }
   function buildNav() {
     var items = [["#/", "🏠", "Today"], ["#/leads", "📋", "Leads"], ["#/add", "➕", "Add"]];
-    if (ADMIN) items.push(["#/import", "📥", "Import"], ["#/team", "👥", "Team"], ["#/settings", "⚙️", "Settings"]);
+    if (ADMIN) items.push(["#/interns", "🎓", "Interns"], ["#/import", "📥", "Import"], ["#/team", "👥", "Team"], ["#/settings", "⚙️", "Settings"]);
     $("#nav").innerHTML = items.map(function (i) { return '<a href="' + i[0] + '">' + i[2] + "</a>"; }).join("");
     $("#bnav").innerHTML = items.map(function (i) { return '<a href="' + i[0] + '"><span aria-hidden="true">' + i[1] + "</span>" + i[2] + "</a>"; }).join("");
+    fixLinks(document);
   }
   var firstLoad = true;
   function listen() {
     var q = ADMIN ? db.collection("leads") : db.collection("leads").where("assignedTo", "==", ME.uid);
     q.onSnapshot(function (s) {
-      LEADS = s.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+      ALL = s.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+      LEADS = ALL.filter(function (l) { return !isIntern(l); });
+      INTERNS = ALL.filter(isIntern);
       if (firstLoad) { firstLoad = false; route(); return; }
-      var h = location.hash || "#/";
+      var h = curHash();
       var typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && view.contains(document.activeElement);
-      if ((h === "#/" || h === "#/leads" || h === "#/team") && !typing) route(true);
+      if ((h === "#/" || h === "#/leads" || h === "#/team" || h === "#/interns") && !typing) route(true);
     }, function (e) { view.innerHTML = '<div class="err-box">' + esc(friendly(e)) + "</div>"; });
   }
   function route(keepScroll) {
-    var h = location.hash || "#/";
-    $$(".cnav a, .cbottom a").forEach(function (a) { a.setAttribute("aria-current", a.getAttribute("href") === h ? "page" : "false"); });
+    var h = curHash();
+    $$(".cnav a, .cbottom a").forEach(function (a) { a.setAttribute("aria-current", a.getAttribute("data-r") === h ? "page" : "false"); });
     var y = window.scrollY;
     try {
       if (h === "#/leads") pageLeads();
       else if (h === "#/add") pageAdd();
+      else if (h === "#/interns" && ADMIN) pageInterns();
       else if (h === "#/import" && ADMIN) pageImport();
       else if (h === "#/team" && ADMIN) pageTeam();
       else if (h === "#/settings" && ADMIN) pageSettings();
       else pageToday();
     } catch (e) { view.innerHTML = '<div class="err-box">' + esc(friendly(e)) + "</div>"; }
+    fixLinks(view);
     if (keepScroll === true) window.scrollTo(0, y); else window.scrollTo(0, 0);
   }
 
@@ -208,7 +244,7 @@
     patch(id, { lastContactAt: FV.serverTimestamp(), contactCount: FV.increment(1) }).catch(function () {});
     log(id, type, type === "call" ? "Called" : "Opened WhatsApp chat").catch(function () {});
   }
-  function byId(id) { return LEADS.filter(function (l) { return l.id === id; })[0]; }
+  function byId(id) { return ALL.filter(function (l) { return l.id === id; })[0]; }
 
   /* ---------- Today ---------- */
   function pageToday() {
@@ -312,6 +348,58 @@
     var a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
     a.download = "nishlab-leads-" + today() + ".csv"; a.click();
+  }
+
+
+  /* ---------- Interns (admin only): job applicants kept apart from students ---------- */
+  function roleOf(l) {
+    if (l.internRole) return l.internRole;
+    var t = String(l.lastNote || "");
+    if (/digital marketing/i.test(t)) return "Digital Marketing";
+    if (/student management/i.test(t)) return "Student Management";
+    if (/counsell?or/i.test(t)) return "Academic Counsellor";
+    return "Not specified";
+  }
+  function hireOf(l) { return l.hireStage || "applied"; }
+  function internsFiltered() {
+    var q = IF.q.toLowerCase().trim(), qd = q.replace(/\D/g, "");
+    return INTERNS.filter(function (l) {
+      if (IF.st !== "all" && hireOf(l) !== IF.st) return false;
+      if (IF.role && roleOf(l) !== IF.role) return false;
+      if (q) { var hay = [l.name, l.lastNote, roleOf(l)].join(" ").toLowerCase(); if (hay.indexOf(q) < 0 && !(qd.length >= 4 && l.id.indexOf(qd) >= 0)) return false; }
+      return true;
+    }).sort(byNewest);
+  }
+  function internCard(l) {
+    return '<div class="lead" data-iid="' + esc(l.id) + '"><div><div class="nm">' + esc(l.name || "No name") + '</div><div class="small muted">' + esc(prettyPhone(l.id)) + "</div></div>" +
+      '<div class="acts"><a class="icon-btn call" href="tel:+' + esc(l.id) + '" aria-label="Call">📞</a>' +
+      '<a class="icon-btn wa" href="' + esc(waLink(l)) + '" target="_blank" rel="noopener" aria-label="WhatsApp">💬</a></div>' +
+      '<div class="meta"><span class="st st-new">' + esc(roleOf(l)) + "</span> " +
+      '<select class="hire" data-hid="' + esc(l.id) + '" aria-label="Status" style="margin:0 6px">' + HIRE.map(function (h) { return '<option value="' + h.k + '"' + (hireOf(l) === h.k ? " selected" : "") + ">" + h.t + "</option>"; }).join("") + "</select>" +
+      (l.lastContact ? "· last contact " + esc(l.lastContact) : "") +
+      (l.lastNote ? '<div class="small muted" style="margin-top:6px;white-space:normal">' + esc(String(l.lastNote).slice(0, 160)) + "</div>" : "") + "</div></div>";
+  }
+  function pageInterns() {
+    var count = function (k) { return INTERNS.filter(function (l) { return hireOf(l) === k; }).length; };
+    var roles = ["Digital Marketing", "Academic Counsellor", "Student Management", "Not specified"];
+    var arr = internsFiltered();
+    view.innerHTML = '<div class="phead"><div><h1>Interns</h1><p>Job applicants — kept separate from students and leads. ' + arr.length + " shown</p></div></div>" +
+      '<div class="stage-tabs">' + [["all", "All", INTERNS.length]].concat(HIRE.map(function (h) { return [h.k, h.t, count(h.k)]; })).map(function (x) {
+        return '<button type="button" data-hs="' + x[0] + '" aria-pressed="' + (IF.st === x[0]) + '">' + esc(x[1]) + " · " + x[2] + "</button>"; }).join("") + "</div>" +
+      '<div class="filters"><input id="iq" type="search" placeholder="Search name, number, note" value="' + esc(IF.q) + '">' +
+      '<select id="irole"><option value="">All roles</option>' + opts(roles, IF.role) + "</select></div>" +
+      '<div id="ilst">' + (arr.length ? '<div class="leads">' + arr.slice(0, 200).map(internCard).join("") + "</div>" : '<div class="empty">No applicants match.</div>') + "</div>";
+    $$(".stage-tabs button", view).forEach(function (b) { b.onclick = function () { IF.st = b.dataset.hs; pageInterns(); }; });
+    $("#irole").onchange = function (e) { IF.role = e.target.value; pageInterns(); };
+    var qT; $("#iq").oninput = function (e) { clearTimeout(qT); qT = setTimeout(function () { IF.q = e.target.value; pageInterns(); $("#iq").focus(); }, 250); };
+    $$(".hire", view).forEach(function (sel) {
+      sel.onclick = function (e) { e.stopPropagation(); };
+      sel.onchange = function () {
+        var id = sel.dataset.hid, v = sel.value;
+        patch(id, { hireStage: v }).then(function () { toast("Saved"); }).catch(function (e) { toast(friendly(e), true); });
+        log(id, "note", "Intern status → " + v).catch(function () {});
+      };
+    });
   }
 
   /* ---------- Add lead ---------- */
@@ -605,7 +693,7 @@
           await b.commit();
         }
         toast(rows.length + " leads imported");
-        location.hash = "#/leads";
+        nav("#/leads");
       } catch (e) { toast(friendly(e), true); $("#igo").disabled = false; $("#igo").textContent = "Import"; }
     };
     $("#spread").onclick = async function () {
@@ -649,7 +737,7 @@
   function pageTeam() {
     var cs = TEAM.filter(function (u) { return u.role === "counsellor"; });
     var pending = cs.filter(function (u) { return !u.isApproved; });
-    var base = location.origin + location.pathname.replace(/app\.html$/, "");
+    var base = location.origin + BASE;
     view.innerHTML = '<div class="phead"><div><h1>Team</h1><p>Counsellors sign up at <b>' + esc(base) + '</b> → "New counsellor". Approve them here.</p></div><button class="btn line" id="reload" type="button">Refresh</button></div>' +
       (pending.length ? '<div class="card" style="margin-bottom:14px"><h3>Waiting for approval</h3>' + pending.map(function (u) {
         return '<div class="row" style="justify-content:space-between;margin-top:10px"><div><b>' + esc(u.name) + '</b><div class="small muted">' + esc(u.email) + (u.phone ? " · " + esc(u.phone) : "") + '</div></div><div class="row"><button class="btn sm" data-ok="' + esc(u.id) + '" type="button">Approve</button><button class="btn danger sm" data-no="' + esc(u.id) + '" type="button">Reject</button></div></div>';

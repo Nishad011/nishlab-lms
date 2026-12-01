@@ -85,13 +85,13 @@
         var u=await B.auth.signUp(email,pw);
         await B.db.set("users/"+u.uid,{name:name,email:email,phone:phone,role:"counsellor",isApproved:false,createdAt:B.db.now()});
       }
-      location.href="app.html";
+      location.href="today";
     }catch(e){msg(nice(e));busy=false;$("go").disabled=false;}
   });
   $("forgot").onclick=async function(){var email=$("email").value.trim();if(!email)return msg("Type your email above, then tap Forgot password.");
     try{await B.auth.reset(email);msg("Password reset email sent to "+email+". Check your inbox and spam folder.",true)}catch(e){msg(nice(e))}};
   var first=true;
-  B.auth.onChange(function(u){if(u&&first&&mode==="in"){location.href="app.html"}first=false});
+  B.auth.onChange(function(u){if(u&&first&&mode==="in"){location.href="today"}first=false});
 })();
 </script>
 </body>

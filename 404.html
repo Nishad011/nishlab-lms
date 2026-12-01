@@ -2,36 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>NISHLAB CRM</title>
-<meta name="theme-color" content="#1d1e42">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found</title>
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=23">
-<link rel="stylesheet" href="/crm/crm.css?v=4">
+<script>
+// The CRM lives only at crm.nishlabcreations.online
+if (location.pathname.indexOf("/crm") === 0) {
+  var p = location.pathname.replace(/^\/crm\/?/, "").replace(/\.html$/, "");
+  if (p === "app" || p === "index") p = "";
+  location.replace("https://crm.nishlabcreations.online/" + p);
+}
+</script>
 </head>
 <body>
-<header class="cbar">
-  <a class="brand" href="#/"><img src="/logo.png" alt="" width="16" height="24"><span><b>NISHLAB</b> CRM</span></a>
-  <nav class="cnav" id="nav" aria-label="Main"></nav>
-  <div class="cwho" id="who" hidden><span class="avatar" id="avatar" aria-hidden="true"></span><span class="cwho-t"><b id="userName"></b><small id="roleChip"></small></span><button class="btn line sm" id="signOut" type="button">Log out</button></div>
-</header>
-<main class="cmain" id="view"><div class="spinner"></div></main>
-<nav class="cbottom" id="bnav" aria-label="Main"></nav>
-<div class="sheet-bg" id="sheetBg" hidden></div>
-<section class="sheet" id="sheet" hidden aria-modal="true" role="dialog"></section>
-
-<script>
-(function(){
-  if (location.pathname.indexOf("/crm/") !== 0) {
-    document.body.innerHTML = '<div style="font-family:system-ui,sans-serif;max-width:480px;margin:18vh auto;padding:0 20px;text-align:center"><h1 style="margin:0 0 8px">Page not found</h1><p style="color:#777">This page does not exist.</p><p><a href="/">Go to NISHLAB LMS</a></p></div>';
-    return;
-  }
-  var urls = ["https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js","https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js","https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js","/firebase-config.js","/crm/crm.js?v=4"];
-  (function next(i){ if (i >= urls.length) return; var s = document.createElement("script"); s.src = urls[i]; s.onload = function(){ next(i+1); }; document.body.appendChild(s); })(0);
-})();
-</script>
+<div style="font-family:system-ui,sans-serif;max-width:480px;margin:18vh auto;padding:0 20px;text-align:center"><h1 style="margin:0 0 8px">Page not found</h1><p style="color:#777">This page does not exist.</p><p><a href="/">Go to NISHLAB LMS</a></p></div>
 </body>
 </html>

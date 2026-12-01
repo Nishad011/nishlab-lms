@@ -158,10 +158,13 @@ service cloud.firestore {
     match /leads/{leadId} {
       // a counsellor may check whether a number exists (get on a missing doc) but only read their own leads
       allow get: if isAdmin() || isLeader() || (isCounsellor() && (resource == null || resource.data.assignedTo == request.auth.uid));
-      allow list: if isAdmin() || isLeader() || (isCounsellor() && resource.data.assignedTo == request.auth.uid);
+      allow list: if isAdmin() || isLeader() || (isCounsellor() && (resource.data.assignedTo == request.auth.uid || resource.data.assignedTo == ''));
       allow create: if isAdmin() || (isCounsellor() && request.resource.data.assignedTo == request.auth.uid);
       allow update: if isAdmin() || (isCounsellor() && resource.data.assignedTo == request.auth.uid
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'email', 'city', 'course', 'source', 'stage', 'nextFollowUp', 'lastNote', 'lastContactAt', 'contactCount', 'amount', 'convertedAt', 'convertedMonth', 'lostReason', 'updatedAt', 'updatedBy']));
+      // a counsellor may take an unassigned lead for themselves (self-serve 'Get leads')
+      allow update: if isCounsellor() && resource.data.assignedTo == '' && request.resource.data.assignedTo == request.auth.uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedTo', 'updatedAt', 'updatedBy']);
       // team leaders may only (re)assign leads
       allow update: if isLeader() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedTo', 'updatedAt', 'updatedBy']);
       allow delete: if isAdmin();

@@ -13,12 +13,14 @@ service cloud.firestore {
     function inBatch(b) { return signedIn() && request.auth.uid in batch(b).studentIds; }
     // CRM counsellor: approved by admin and not paused
     function isCounsellor() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && me().role == 'counsellor' && me().isApproved == true && me().get('crmActive', true) != false; }
+    // team leader: an approved counsellor the admin marked isLead
+    function isLeader() { return isCounsellor() && me().get('isLead', false) == true; }
     function leadOwner(id) { return get(/databases/$(database)/documents/leads/$(id)).data.assignedTo == request.auth.uid; }
     function leadOwnerAfter(id) { return getAfter(/databases/$(database)/documents/leads/$(id)).data.assignedTo == request.auth.uid; }
 
     // ---------- People ----------
     match /users/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin() || (isLeader() && resource.data.role == 'counsellor'));
       // self sign-up: students are active at once, trainers wait for admin approval
       allow create: if signedIn() && request.auth.uid == uid
                     && request.resource.data.role in ['student', 'trainer', 'counsellor']
@@ -27,7 +29,8 @@ service cloud.firestore {
       allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
                     && request.resource.data.role == resource.data.role
                     && request.resource.data.isApproved == resource.data.isApproved
-                    && request.resource.data.get('crmActive', true) == resource.data.get('crmActive', true));
+                    && request.resource.data.get('crmActive', true) == resource.data.get('crmActive', true)
+                    && request.resource.data.get('isLead', false) == resource.data.get('isLead', false));
       allow delete: if isAdmin();
     }
 
@@ -154,11 +157,13 @@ service cloud.firestore {
     // lead id = phone digits with country code, so one number = one lead
     match /leads/{leadId} {
       // a counsellor may check whether a number exists (get on a missing doc) but only read their own leads
-      allow get: if isAdmin() || (isCounsellor() && (resource == null || resource.data.assignedTo == request.auth.uid));
-      allow list: if isAdmin() || (isCounsellor() && resource.data.assignedTo == request.auth.uid);
+      allow get: if isAdmin() || isLeader() || (isCounsellor() && (resource == null || resource.data.assignedTo == request.auth.uid));
+      allow list: if isAdmin() || isLeader() || (isCounsellor() && resource.data.assignedTo == request.auth.uid);
       allow create: if isAdmin() || (isCounsellor() && request.resource.data.assignedTo == request.auth.uid);
       allow update: if isAdmin() || (isCounsellor() && resource.data.assignedTo == request.auth.uid
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'email', 'city', 'course', 'source', 'stage', 'nextFollowUp', 'lastNote', 'lastContactAt', 'contactCount', 'amount', 'convertedAt', 'convertedMonth', 'lostReason', 'updatedAt', 'updatedBy']));
+      // team leaders may only (re)assign leads
+      allow update: if isLeader() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedTo', 'updatedAt', 'updatedBy']);
       allow delete: if isAdmin();
 
       match /activity/{actId} {
@@ -167,6 +172,19 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isAdmin();
       }
+    }
+    // shift clock: one doc per login session
+    match /sessions/{sid} {
+      allow read: if isAdmin() || isLeader() || (isCounsellor() && resource.data.uid == request.auth.uid);
+      allow create: if isCounsellor() && request.resource.data.uid == request.auth.uid && request.resource.data.outAt == null
+                    && request.resource.data.inAt == request.time;
+      allow update: if (isCounsellor() && resource.data.uid == request.auth.uid && resource.data.outAt == null
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['outAt', 'autoClosed'])) || isAdmin();
+      allow delete: if isAdmin();
+    }
+    // payout rates: admin only
+    match /crmAdmin/{docId} {
+      allow read, write: if isAdmin();
     }
     match /crm/{docId} {
       allow read: if isAdmin() || isCounsellor();

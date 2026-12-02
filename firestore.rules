@@ -20,17 +20,20 @@ service cloud.firestore {
 
     // ---------- People ----------
     match /users/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isAdmin() || (isLeader() && resource.data.role == 'counsellor'));
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin() || (isLeader() && resource.data.get('leadVisible', false) == true));
       // self sign-up: students are active at once, trainers wait for admin approval
       allow create: if signedIn() && request.auth.uid == uid
                     && request.resource.data.role in ['student', 'trainer', 'counsellor']
-                    && request.resource.data.isApproved == (request.resource.data.role == 'student');
+                    && request.resource.data.isApproved == (request.resource.data.role == 'student')
+                    && request.resource.data.get('isLead', false) == false && request.resource.data.get('leadVisible', false) == false;
       // users may edit their own profile but never their role or approval
       allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
                     && request.resource.data.role == resource.data.role
                     && request.resource.data.isApproved == resource.data.isApproved
                     && request.resource.data.get('crmActive', true) == resource.data.get('crmActive', true)
-                    && request.resource.data.get('isLead', false) == resource.data.get('isLead', false));
+                    && request.resource.data.get('isLead', false) == resource.data.get('isLead', false)
+                    && request.resource.data.get('jobRole', '') == resource.data.get('jobRole', '')
+                    && request.resource.data.get('leadVisible', false) == resource.data.get('leadVisible', false));
       allow delete: if isAdmin();
     }
 
@@ -181,9 +184,10 @@ service cloud.firestore {
     }
     // shift clock: one doc per login session
     match /sessions/{sid} {
-      allow read: if isAdmin() || isLeader() || (isCounsellor() && resource.data.uid == request.auth.uid);
+      allow read: if isAdmin() || (isLeader() && resource.data.get('vis', false) == true) || (isCounsellor() && resource.data.uid == request.auth.uid);
       allow create: if isCounsellor() && request.resource.data.uid == request.auth.uid && request.resource.data.outAt == null
-                    && request.resource.data.inAt == request.time;
+                    && request.resource.data.inAt == request.time
+                    && request.resource.data.get('vis', false) == me().get('leadVisible', false);
       allow update: if (isCounsellor() && resource.data.uid == request.auth.uid && resource.data.outAt == null
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['outAt', 'autoClosed'])) || isAdmin();
       allow delete: if isAdmin();

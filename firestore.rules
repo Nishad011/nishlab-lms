@@ -165,13 +165,16 @@ service cloud.firestore {
       // a counsellor may take an unassigned lead for themselves (self-serve 'Get leads')
       allow update: if isCounsellor() && resource.data.assignedTo == '' && request.resource.data.assignedTo == request.auth.uid
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedTo', 'updatedAt', 'updatedBy']);
+      // team leaders run intern interviews and hiring decisions
+      allow update: if isLeader() && resource.data.get('kind', '') == 'intern'
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hireStage', 'internRole', 'interviewAt', 'interviewNote', 'interviewBy', 'lastNote', 'updatedAt', 'updatedBy']);
       // team leaders may only (re)assign leads
       allow update: if isLeader() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedTo', 'updatedAt', 'updatedBy']);
       allow delete: if isAdmin();
 
       match /activity/{actId} {
-        allow read: if isAdmin() || (isCounsellor() && leadOwner(leadId));
-        allow create: if (isAdmin() || (isCounsellor() && leadOwnerAfter(leadId))) && request.resource.data.by == request.auth.uid;
+        allow read: if isAdmin() || isLeader() || (isCounsellor() && leadOwner(leadId));
+        allow create: if (isAdmin() || isLeader() || (isCounsellor() && leadOwnerAfter(leadId))) && request.resource.data.by == request.auth.uid;
         allow update: if false;
         allow delete: if isAdmin();
       }
